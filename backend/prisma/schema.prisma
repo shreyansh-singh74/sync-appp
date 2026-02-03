@@ -1,0 +1,133 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ============================================
+// SYNC TABLE - Staging area for incoming data
+// ============================================
+model SyncShow {
+  id          String   @id @default(uuid())
+  
+  // Job tracking
+  jobRunId    String
+  batchNumber Int
+  
+  // External identification (unique key from Cinepolis)
+  externalKey String   // movie + cinema + screen + showtime composite
+  
+  // Hash for change detection
+  dataHash    String
+  
+  // Raw data from API (stored as JSON)
+  rawData     Json
+  
+  // Processing status
+  status      SyncStatus @default(PENDING)
+  errorMessage String?
+  
+  // Timestamps
+  createdAt   DateTime @default(now())
+  processedAt DateTime?
+  
+  @@index([jobRunId])
+  @@index([status])
+  @@index([externalKey])
+}
+
+enum SyncStatus {
+  PENDING
+  PROCESSED
+  FAILED
+  SKIPPED
+}
+
+// ============================================
+// MASTER TABLE - Source of truth
+// ============================================
+model MasterShow {
+  id          String   @id @default(uuid())
+  
+  // External identification (unique key)
+  externalKey String   @unique
+  
+  // Current hash for change detection
+  dataHash    String
+  
+  // Movie details
+  movieId     String?   @map("movie_id")
+  movieName   String    @map("movie_title")
+  genre       String?   @map("movie_genre")
+  rating      String?   @map("movie_rating")
+  duration    String?   @map("movie_length")
+  posterUrl   String?
+  movieFormat String?   @map("movie_format")
+  isActive    String?   @map("is_active")
+  
+  // Image compression tracking
+  imageCompressionStatus ImageCompressionStatus @default(NOT_APPLICABLE)
+  
+  // Cinema details
+  cinemaId    String?   @map("cinema_id")
+  cinemaName  String?   @map("cinema_name")
+  
+  // Show details
+  screenName  String?   @map("screen_name")
+  showDate    String?
+  showTime    String?   @map("movie_showTime")
+  
+  // Full raw data for reference
+  rawData     Json      @map("raw_data")
+  
+  // Timestamps
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  
+  // Track which sync job last touched this
+  lastSyncJobId String?
+  
+  @@index([movieName])
+  @@index([cinemaName])
+  @@index([lastSyncJobId])
+  @@index([imageCompressionStatus])
+}
+
+// ============================================
+// JOB RUN - Track sync job executions
+// ============================================
+model JobRun {
+  id           String   @id @default(uuid())
+  
+  // Stats
+  totalReceived Int     @default(0)
+  inserted      Int     @default(0)
+  updated       Int     @default(0)
+  skipped       Int     @default(0)
+  failed        Int     @default(0)
+  
+  // Status
+  status        JobStatus @default(RUNNING)
+  errorMessage  String?
+  
+  // Timestamps
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+}
+
+enum JobStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ImageCompressionStatus {
+  PENDING
+  NOT_APPLICABLE
+  DONE
+}
